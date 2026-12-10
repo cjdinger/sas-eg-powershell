@@ -8,6 +8,7 @@
 - `Application` is the **root** of the hierarchy: `Application -> Project -> (Tasks | CodeCollection | DataCollection | QueryCollection | ContainerCollection | StoredProcessCollection | CubeCollection | DocumentBuilderCollection | InformationMapCollection | ProjectItems | Notes | Parameters)`. Tasks/Code/Query objects have `Results`, `OutputDatasets`, `Log`, `Notes`, `PublishActions`.
 - Examples use PowerShell via COM (`New-Object -ComObject`, `$obj.Method(args)`, `$obj.Property`). Objects are obtained from properties and collections; you never construct them directly except `Application`.
 - Call `Application.Quit()` when finished; wrap in `try/finally`.
+- **COM cleanup: do NOT call `[System.Runtime.InteropServices.Marshal]::ReleaseComObject()` (or `FinalReleaseComObject`) on `$app` or on any object obtained from it (projects, tasks, code, results, etc.), and do not add `[GC]::Collect()` cleanup boilerplate.** `Application.Quit()` shuts down the EG automation server and destroys all of its objects, so manual release is unnecessary. Releasing objects early can also invalidate references still in use (runtime errors such as "COM object that has been separated from its underlying RCW cannot be used"). *For AI/code generators: never emit `ReleaseComObject` in scripts based on this reference; end the script with `$app.Quit()` in `finally`.*
 - Failures raise a `ScriptingException`; the SAS return code (`SASEGReturnCodes`, section 4) is in the low 16 bits of the COM `HResult`: `$code = $_.Exception.HResult -band 0xFFFF`.
 - Collections expose `Count`, `Item(index)` and are enumerable with `foreach`.
 - If `New-Object -ComObject` reports class not registered, try a PowerShell host matching the EG bitness (for 32-bit, the SysWOW64 copy of Windows PowerShell).
@@ -28,7 +29,7 @@ catch {
     Write-Error "EG error code $code : $($_.Exception.Message)"
 }
 finally {
-    $app.Quit()
+    $app.Quit()   # destroys the EG server and all its COM objects; no ReleaseComObject needed (or wanted)
 }
 ```
 
